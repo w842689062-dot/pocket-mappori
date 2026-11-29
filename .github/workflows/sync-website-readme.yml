@@ -1,0 +1,43 @@
+name: Sync website README
+
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-website-readme
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the personal repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Sync README from the website repository
+        shell: bash
+        run: |
+          readme="$(mktemp)"
+          trap 'rm -f "$readme"' EXIT
+          curl --fail --silent --show-error --retry 3 --max-time 30 \
+            --output "$readme" \
+            https://raw.githubusercontent.com/pocket-mappori/pocket-mappori.github.io/main/README.md
+          test -s "$readme"
+
+          if cmp -s "$readme" README.md; then
+            echo "README is already up to date."
+            exit 0
+          fi
+
+          cp "$readme" README.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md
+          git commit -m 'Sync README from the website repository'
+          git push origin HEAD:main
